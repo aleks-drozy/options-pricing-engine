@@ -87,7 +87,9 @@ mcp_server/
 ├── verify.py       # the differentiator: per-call Receipt (see below)
 ├── portfolio.py     # Greeks aggregation, grouped by underlying
 ├── scenario.py       # shock-grid P&L repricing, clamped at expiry
-└── schemas.py         # pydantic in/out models mirroring validate_inputs
+├── schemas.py          # pydantic in/out models mirroring validate_inputs
+├── units.py             # Greek unit conversion (raw vs conventional)
+└── __main__.py           # python -m mcp_server entry point
 ```
 
 **A receipt that has never caught anything is decoration.**
