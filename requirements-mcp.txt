@@ -1,4 +1,4 @@
 -r requirements-dev.txt
 mcp>=2.0,<3
-pydantic>=2
-hypothesis>=6
+pydantic>=2.12,<3
+hypothesis>=6,<7
