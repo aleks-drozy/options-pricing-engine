@@ -61,6 +61,14 @@ def price_field() -> float:
     return Field(gt=0, description="Observed option price / quote")
 
 
+def steps_field(default: int, description: str = "CRR tree steps") -> int:
+    return Field(default=default, ge=1, le=20_000, description=description)
+
+
+def n_paths_field(default: int, description: str = "Monte Carlo paths") -> int:
+    return Field(default=default, ge=2, le=5_000_000, description=description)
+
+
 class _BaseOptionInputs(BaseModel):
     S: float = S_field()
     K: float = K_field()
@@ -75,8 +83,8 @@ class _BaseOptionInputs(BaseModel):
 # ---------------------------------------------------------------- price_option
 class PriceOptionInput(_BaseOptionInputs):
     method: Method = "auto"
-    steps: int = Field(default=1000, ge=1, le=20_000, description="CRR tree steps")
-    n_paths: int = Field(default=100_000, ge=2, le=5_000_000, description="Monte Carlo paths")
+    steps: int = steps_field(1000)
+    n_paths: int = n_paths_field(100_000)
     seed: int = 0
     verify: VerifyTier = "fast"
 
@@ -103,7 +111,7 @@ class PriceOptionOutput(BaseModel):
 # -------------------------------------------------------------- compute_greeks
 class ComputeGreeksInput(_BaseOptionInputs):
     method: GreeksMethod = "auto"
-    steps: int = Field(default=500, ge=1, le=20_000, description="CRR tree steps (American only)")
+    steps: int = steps_field(500, description="CRR tree steps (American only)")
     verify: VerifyTier = "fast"
 
 
@@ -214,6 +222,10 @@ class ScenarioAnalysisOutput(BaseModel):
     dimensions_varied: list[str]
     truncated: bool
     verification: Receipt
+    verification_scope: str = Field(
+        description="What `verification` actually checked - the base point only, "
+        "not every grid point in the shock repricing."
+    )
 
 
 # ----------------------------------------------------------- portfolio_greeks
@@ -283,3 +295,7 @@ class PortfolioGreeksOutput(BaseModel):
     total_delta_is_meaningful: bool
     warnings: list[str]
     verification: Receipt
+    verification_scope: str = Field(
+        description="What `verification` actually checked - the first leg's "
+        "parameters only, not every leg in the portfolio."
+    )

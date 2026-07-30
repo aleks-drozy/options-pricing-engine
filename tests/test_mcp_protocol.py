@@ -146,3 +146,33 @@ def test_input_schema_is_flat_not_wrapped():
     props = schema["properties"]
     assert "S" in props and "K" in props and "T" in props
     assert "inp" not in props, "arguments were wrapped instead of flattened: " + json.dumps(schema)
+
+
+def test_price_option_steps_and_n_paths_are_bounded_in_advertised_schema():
+    """Regression guard: steps/n_paths must carry their min/max in the
+    ADVERTISED MCP tool schema, not just be enforced by an internal model an
+    MCP client never sees - schemas.py already declared ge=1/le=20_000 and
+    ge=2/le=5_000_000 for a different input model these tools didn't use."""
+    async def body(session):
+        result = await session.list_tools()
+        price_option = next(t for t in result.tools if t.name == "price_option")
+        return price_option.input_schema
+
+    schema = asyncio.run(_run_round_trip(body))
+    props = schema["properties"]
+    assert props["steps"]["maximum"] == 20_000, json.dumps(schema)
+    assert props["steps"]["minimum"] == 1
+    assert props["n_paths"]["maximum"] == 5_000_000
+    assert props["n_paths"]["minimum"] == 2
+
+
+def test_compute_greeks_steps_is_bounded_in_advertised_schema():
+    async def body(session):
+        result = await session.list_tools()
+        compute_greeks = next(t for t in result.tools if t.name == "compute_greeks")
+        return compute_greeks.input_schema
+
+    schema = asyncio.run(_run_round_trip(body))
+    props = schema["properties"]
+    assert props["steps"]["maximum"] == 20_000, json.dumps(schema)
+    assert props["steps"]["minimum"] == 1

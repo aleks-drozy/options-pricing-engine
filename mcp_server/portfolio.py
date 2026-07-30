@@ -168,5 +168,5 @@ def build_portfolio_greeks(inp: PortfolioGreeksInput) -> PortfolioGreeksOutput:
     return PortfolioGreeksOutput(
         by_underlying=by_underlying, total=total,
         total_delta_is_meaningful=total_delta_is_meaningful, warnings=warnings,
-        verification=receipt,
+        verification=receipt, verification_scope="first leg only",
     )

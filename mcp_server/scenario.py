@@ -123,5 +123,5 @@ def build_scenario_analysis(inp: ScenarioAnalysisInput) -> ScenarioAnalysisOutpu
     return ScenarioAnalysisOutput(
         base=ScenarioBasePoint(price=base_price, greeks=base_greeks),
         grid=grid, worst=worst, best=best, dimensions_varied=dims,
-        truncated=truncated, verification=receipt,
+        truncated=truncated, verification=receipt, verification_scope="base point only",
     )

@@ -24,7 +24,7 @@ from mcp.types import ToolAnnotations
 
 from engine.bs import bs_greeks, bs_price
 from engine.binomial import crr_greeks, crr_price
-from engine.iv import IVError, implied_vol as engine_implied_vol
+from engine.iv import IVNoRootError, IVRepriceError, implied_vol as engine_implied_vol
 from engine.montecarlo import mc_price
 from mcp_server import verify as verify_mod
 from mcp_server.portfolio import build_portfolio_greeks
@@ -52,10 +52,12 @@ from mcp_server.schemas import (
     K_field,
     S_field,
     T_field,
+    n_paths_field,
     price_field,
     q_field,
     r_field,
     sigma_field,
+    steps_field,
 )
 from mcp_server.units import GREEK_UNITS, conventional_greeks
 
@@ -106,7 +108,7 @@ def price_option(
     S: float = S_field(), K: float = K_field(), T: float = T_field(),
     r: float = r_field(), sigma: float = sigma_field(), q: float = q_field(),
     kind: Kind = "call", style: Style = "european", method: Method = "auto",
-    steps: int = 1000, n_paths: int = 100_000, seed: int = 0,
+    steps: int = steps_field(1000), n_paths: int = n_paths_field(100_000), seed: int = 0,
     verify: VerifyTier = "fast",
 ) -> PriceOptionOutput:
     method_used = _resolve_price_method(method, style)
@@ -158,7 +160,7 @@ def compute_greeks(
     S: float = S_field(), K: float = K_field(), T: float = T_field(),
     r: float = r_field(), sigma: float = sigma_field(), q: float = q_field(),
     kind: Kind = "call", style: Style = "european", method: GreeksMethod = "auto",
-    steps: int = 500, verify: VerifyTier = "fast",
+    steps: int = steps_field(500, description="CRR tree steps (American only)"), verify: VerifyTier = "fast",
 ) -> ComputeGreeksOutput:
     method_used = "crr" if (method == "auto" and style == "american") else (
         "bs" if method == "auto" else method
@@ -228,11 +230,16 @@ def implied_vol(
 
     try:
         sigma = engine_implied_vol(price, S, K, T, r, q, kind)
-    except IVError as exc:
-        status = "reprice_check_failed" if "re-price" in str(exc) else "no_root"
+    except IVRepriceError as exc:
         receipt = verify_mod.iv_receipt(verify, S=S, price=price, lower=lower, upper=upper)
         return ImpliedVolOutput(
-            implied_vol=None, status=status, bounds=bounds,
+            implied_vol=None, status="reprice_check_failed", bounds=bounds,
+            reprice_error=exc.residual, verification=receipt,
+        )
+    except IVNoRootError:
+        receipt = verify_mod.iv_receipt(verify, S=S, price=price, lower=lower, upper=upper)
+        return ImpliedVolOutput(
+            implied_vol=None, status="no_root", bounds=bounds,
             reprice_error=None, verification=receipt,
         )
 
@@ -253,7 +260,8 @@ def implied_vol(
         "shocks and report P&L per point plus the worst and best outcomes. "
         "days_forward shifts time to expiry and CLAMPS at a near-zero floor "
         "instead of raising - each affected grid point is flagged via "
-        "expiry_clamped."
+        "expiry_clamped. The `verification` receipt only checks the BASE "
+        "point's parameters, not every grid point - see `verification_scope`."
     ),
     annotations=_READ_ONLY,
 )
@@ -278,7 +286,9 @@ def scenario_analysis(
         "single underlying. A cross-underlying `total` is only produced when "
         "there is exactly one underlying, or a beta_map + reference_underlying "
         "is supplied to beta-weight delta; otherwise total_delta_is_meaningful "
-        "is false and total.net_delta_* is null."
+        "is false and total.net_delta_* is null. The `verification` receipt "
+        "only checks the FIRST leg's parameters, not every leg in the "
+        "portfolio - see `verification_scope`."
     ),
     annotations=_READ_ONLY,
 )

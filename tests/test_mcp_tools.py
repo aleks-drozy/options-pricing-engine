@@ -111,6 +111,41 @@ def test_implied_vol_outside_bounds_returns_data_not_exception():
     assert sc["bounds"]["upper"] > 0
 
 
+def test_implied_vol_no_root_status_is_pinned_to_ivnorooterror(monkeypatch):
+    """status='no_root' must be triggered by (and only by) engine.iv raising
+    IVNoRootError - pin the trigger with isinstance, not string matching."""
+    from engine.iv import IVNoRootError
+    from mcp_server import server as server_mod
+
+    def fake_iv(*args, **kwargs):
+        raise IVNoRootError("no root in [0.0001, 5.0]: forced for test")
+
+    monkeypatch.setattr(server_mod, "engine_implied_vol", fake_iv)
+    r = _call("implied_vol", {"price": 10.450583572185565, "S": 100, "K": 100, "T": 1.0, "r": 0.05})
+    sc = r.structured_content
+    assert sc["status"] == "no_root"
+    assert sc["implied_vol"] is None
+    assert sc["reprice_error"] is None
+
+
+def test_implied_vol_reprice_check_failed_surfaces_real_residual(monkeypatch):
+    """status='reprice_check_failed' must be triggered by (and only by)
+    engine.iv raising IVRepriceError, and reprice_error must be the actual
+    residual carried on the exception - not None."""
+    from engine.iv import IVRepriceError
+    from mcp_server import server as server_mod
+
+    def fake_iv(*args, **kwargs):
+        raise IVRepriceError("re-price check failed: residual=1.230e-03", residual=1.23e-3)
+
+    monkeypatch.setattr(server_mod, "engine_implied_vol", fake_iv)
+    r = _call("implied_vol", {"price": 10.450583572185565, "S": 100, "K": 100, "T": 1.0, "r": 0.05})
+    sc = r.structured_content
+    assert sc["status"] == "reprice_check_failed"
+    assert sc["implied_vol"] is None
+    assert sc["reprice_error"] == pytest.approx(1.23e-3)
+
+
 def test_scenario_analysis_grid_shape():
     r = _call("scenario_analysis", {
         "base": {"S": 100, "K": 100, "T": 0.5, "r": 0.05, "sigma": 0.2},

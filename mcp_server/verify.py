@@ -35,7 +35,10 @@ class Check(BaseModel):
 
 class Receipt(BaseModel):
     tier: Tier
-    all_passed: bool
+    # None when checks is empty (e.g. verify="off") - vacuous-truth all() over
+    # zero checks would otherwise silently report True for "nothing was
+    # checked". bool once at least one check has actually run.
+    all_passed: bool | None
     checks: list[Check]
     elapsed_ms: float
 
@@ -156,17 +159,25 @@ def compute_receipt(tier: Tier, *, S: float, K: float, T: float, r: float, sigma
             checks.append(_check_cross_method_agreement(S, K, T, r, sigma, q, kind, style,
                                                           steps, n_paths, seed))
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
-    return Receipt(tier=tier, all_passed=all(c.passed for c in checks), checks=checks, elapsed_ms=elapsed_ms)
+    all_passed = all(c.passed for c in checks) if checks else None
+    return Receipt(tier=tier, all_passed=all_passed, checks=checks, elapsed_ms=elapsed_ms)
 
 
 def iv_receipt(tier: Tier, *, S: float, price: float, lower: float, upper: float,
                reprice_error: float | None = None) -> Receipt:
     """Receipt for implied_vol: no_arb_bounds is the check that was already
     computed to decide status; reprice_accuracy mirrors the tolerance
-    engine.iv.implied_vol itself enforces (1e-6 * S) before returning a root."""
+    engine.iv.implied_vol itself enforces (1e-6 * S) before returning a root.
+
+    implied_vol has no full-tier-only check (no cross_method_agreement here),
+    so a requested tier="full" executes exactly the same checks as "fast" -
+    the reported `tier` reflects what actually ran, not what was requested,
+    so the two can never silently diverge.
+    """
+    executed_tier: Tier = "off" if tier == "off" else "fast"
     t0 = time.perf_counter()
     checks: list[Check] = []
-    if tier != "off":
+    if executed_tier != "off":
         residual = max(lower - price, price - upper, 0.0)
         tolerance = 1e-9
         checks.append(Check(
@@ -182,4 +193,5 @@ def iv_receipt(tier: Tier, *, S: float, price: float, lower: float, upper: float
                 detail=f"|bs_price(implied_vol) - quoted price|={reprice_error:.3e}",
             ))
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
-    return Receipt(tier=tier, all_passed=all(c.passed for c in checks), checks=checks, elapsed_ms=elapsed_ms)
+    all_passed = all(c.passed for c in checks) if checks else None
+    return Receipt(tier=executed_tier, all_passed=all_passed, checks=checks, elapsed_ms=elapsed_ms)

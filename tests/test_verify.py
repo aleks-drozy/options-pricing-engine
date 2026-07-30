@@ -19,7 +19,9 @@ def test_off_tier_runs_no_checks():
     receipt = verify.compute_receipt("off", **BASE)
     assert receipt.tier == "off"
     assert receipt.checks == []
-    assert receipt.all_passed is True
+    # all_passed must be None (not vacuously True) when nothing was checked -
+    # all() over an empty list is True, which would misreport "all passed".
+    assert receipt.all_passed is None
 
 
 def test_fast_tier_passes_on_correct_pricer():
@@ -161,3 +163,25 @@ def test_receipt_check_has_required_fields():
         assert isinstance(check.residual, float)
         assert isinstance(check.tolerance, float)
         assert isinstance(check.detail, str)
+
+
+def test_iv_receipt_off_tier_all_passed_is_none():
+    receipt = verify.iv_receipt("off", S=100.0, price=10.0, lower=0.0, upper=100.0)
+    assert receipt.checks == []
+    assert receipt.all_passed is None
+
+
+def test_iv_receipt_reports_executed_tier_not_requested():
+    """implied_vol has no full-tier-only check, so a requested tier='full'
+    must be reported back as 'fast' (what actually ran) rather than echoing
+    the request - a mismatch there would silently imply cross-method
+    agreement was checked when it never runs for implied_vol."""
+    fast = verify.iv_receipt("fast", S=100.0, price=10.0, lower=0.0, upper=100.0)
+    full = verify.iv_receipt("full", S=100.0, price=10.0, lower=0.0, upper=100.0)
+    off = verify.iv_receipt("off", S=100.0, price=10.0, lower=0.0, upper=100.0)
+
+    assert fast.tier == "fast"
+    assert full.tier == "fast"
+    assert off.tier == "off"
+    # the checks actually run are identical regardless of what was requested
+    assert [c.name for c in fast.checks] == [c.name for c in full.checks]
