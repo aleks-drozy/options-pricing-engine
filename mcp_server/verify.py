@@ -43,10 +43,25 @@ class Receipt(BaseModel):
     elapsed_ms: float
 
 
-def _no_arb_bounds(S: float, K: float, T: float, r: float, q: float, kind: str) -> tuple[float, float]:
+def _no_arb_bounds(S: float, K: float, T: float, r: float, q: float, kind: str,
+                    style: str = "european") -> tuple[float, float]:
     """Same bound formula engine.iv.implied_vol derives inline, factored out
-    here so it can be evaluated independently of running the IV solver."""
+    here so it can be evaluated independently of running the IV solver.
+
+    European bounds are discounted (no early exercise). American bounds
+    differ: the upper bound is undiscounted (the holder can exercise now,
+    so the option can never be worth more than the underlying/strike
+    itself), and the lower bound is the max of intrinsic value (immediate
+    exercise) and the European lower bound (American >= European always
+    holds) - both are independently valid lower bounds, and either can
+    dominate depending on q. Default "european" keeps the docstring's
+    contract with engine.iv.implied_vol intact.
+    """
     df_q, df_r = math.exp(-q * T), math.exp(-r * T)
+    if style == "american":
+        if kind == "call":
+            return max(S - K, S * df_q - K * df_r, 0.0), S
+        return max(K - S, K * df_r - S * df_q, 0.0), K
     if kind == "call":
         lower = max(S * df_q - K * df_r, 0.0)
         upper = S * df_q
@@ -89,9 +104,15 @@ def _check_put_call_parity(S: float, K: float, T: float, r: float, sigma: float,
 
 
 def _check_no_arb_bounds(S: float, K: float, T: float, r: float, sigma: float, q: float,
-                          kind: str, price: float | None) -> Check:
-    lower, upper = _no_arb_bounds(S, K, T, r, q, kind)
-    price_checked = price if price is not None else bs_price(S=S, K=K, T=T, r=r, sigma=sigma, q=q, kind=kind)
+                          kind: str, style: str, price: float | None, steps: int) -> Check:
+    lower, upper = _no_arb_bounds(S, K, T, r, q, kind, style)
+    if price is not None:
+        price_checked = price
+    elif style == "american":
+        price_checked = crr_price(S=S, K=K, T=T, r=r, sigma=sigma, q=q, kind=kind,
+                                   american=True, steps=steps)
+    else:
+        price_checked = bs_price(S=S, K=K, T=T, r=r, sigma=sigma, q=q, kind=kind)
     residual = max(lower - price_checked, price_checked - upper, 0.0)
     tolerance = 1e-9
     return Check(
@@ -150,7 +171,7 @@ def compute_receipt(tier: Tier, *, S: float, K: float, T: float, r: float, sigma
     checks: list[Check] = []
     if tier != "off":
         checks.append(_check_put_call_parity(S, K, T, r, sigma, q))
-        checks.append(_check_no_arb_bounds(S, K, T, r, sigma, q, kind, price))
+        checks.append(_check_no_arb_bounds(S, K, T, r, sigma, q, kind, style, price, steps))
         if style == "american":
             checks.append(_check_american_ge_european(S, K, T, r, sigma, q, kind, steps))
         if method_used == "mc" and std_error is not None and price is not None:

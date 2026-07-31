@@ -150,6 +150,101 @@ def test_no_arb_bounds_passes_for_sane_price():
     assert check.passed is True
 
 
+def test_american_no_arb_bounds_deep_itm_put_case1():
+    """Reproduces the audit's case 1: American deep-ITM put. Old (European)
+    upper bound was 100*e^-0.16 = 85.214..., giving a false-positive residual
+    of ~9.786 against the correct price of 95.0. New American bounds must
+    pass this price outright."""
+    from engine.binomial import crr_price
+
+    price = crr_price(S=5.0, K=100.0, T=2.0, r=0.08, sigma=0.2, q=0.0,
+                       kind="put", american=True, steps=500)
+    assert price == pytest.approx(95.0, abs=0.5)
+
+    receipt = verify.compute_receipt(
+        "fast", S=5.0, K=100.0, T=2.0, r=0.08, sigma=0.2, q=0.0,
+        kind="put", style="american", price=price,
+    )
+    check = next(c for c in receipt.checks if c.name == "no_arb_bounds")
+    assert check.passed is True
+    assert receipt.all_passed is True
+
+
+def test_american_no_arb_bounds_deep_itm_put_case2():
+    """Reproduces the audit's case 2: same shape, different parameters. Old
+    upper bound was ~74.08, below the correct price of 80.0."""
+    from engine.binomial import crr_price
+
+    price = crr_price(S=20.0, K=100.0, T=3.0, r=0.10, sigma=0.25, q=0.0,
+                       kind="put", american=True, steps=500)
+    assert price == pytest.approx(80.0, abs=0.5)
+
+    receipt = verify.compute_receipt(
+        "fast", S=20.0, K=100.0, T=3.0, r=0.10, sigma=0.25, q=0.0,
+        kind="put", style="american", price=price,
+    )
+    check = next(c for c in receipt.checks if c.name == "no_arb_bounds")
+    assert check.passed is True
+    assert receipt.all_passed is True
+
+
+def test_american_no_arb_bounds_catches_genuinely_broken_price():
+    """Negative regression: 84.0 sits strictly inside the OLD (European)
+    bounds of (80.214, 85.214) for this shape, so the old check would have
+    passed a genuinely-broken American put price (84.0 < intrinsic 95.0 -
+    e.g. a pricer that half-forgets early exercise). The new American bounds
+    (intrinsic lower = 95.0) must catch it with residual = 95.0 - 84.0 = 11.0.
+    Assert on the named check (not just all_passed) so the failure is
+    provably from no_arb_bounds and not american_ge_european (which uses the
+    real tree and passes here)."""
+    receipt = verify.compute_receipt(
+        "fast", S=5.0, K=100.0, T=2.0, r=0.08, sigma=0.2, q=0.0,
+        kind="put", style="american", price=84.0,
+    )
+    no_arb = next(c for c in receipt.checks if c.name == "no_arb_bounds")
+    assert no_arb.passed is False
+    assert no_arb.residual == pytest.approx(11.0, abs=1e-6)
+
+    am_ge_eu = next(c for c in receipt.checks if c.name == "american_ge_european")
+    assert am_ge_eu.passed is True
+
+    assert receipt.all_passed is False
+
+
+def test_american_call_with_dividends_upper_bound_is_undiscounted():
+    """Pins the undiscounted-upper decision: with q=0.5, the old (wrong)
+    discounted upper bound S*e^-qT = 36.79 would have failed a correct
+    American call price of 95.0 (= S, the new correct upper bound)."""
+    from engine.binomial import crr_price
+
+    price = crr_price(S=100.0, K=5.0, T=2.0, r=0.03, sigma=0.2, q=0.5,
+                       kind="call", american=True, steps=500)
+    assert price == pytest.approx(95.0, abs=0.5)
+
+    receipt = verify.compute_receipt(
+        "fast", S=100.0, K=5.0, T=2.0, r=0.03, sigma=0.2, q=0.5,
+        kind="call", style="american", price=price,
+    )
+    check = next(c for c in receipt.checks if c.name == "no_arb_bounds")
+    assert check.passed is True
+    assert check.residual == pytest.approx(0.0, abs=0.5)
+    assert receipt.all_passed is True
+
+
+def test_american_no_arb_bounds_fallback_uses_crr_not_bs():
+    """Guards the trap in the plan: compute_greeks/portfolio_greeks call
+    compute_receipt without a `price`. The fallback must branch to
+    crr_price(american=True) for style="american", not bs_price (which
+    would be European and wrongly flip deep-ITM American receipts to
+    all_passed=False)."""
+    receipt = verify.compute_receipt(
+        "fast", S=5.0, K=100.0, T=2.0, r=0.08, sigma=0.2, q=0.0,
+        kind="put", style="american",
+    )
+    check = next(c for c in receipt.checks if c.name == "no_arb_bounds")
+    assert check.passed is True
+
+
 def test_elapsed_ms_recorded():
     receipt = verify.compute_receipt("fast", **BASE)
     assert receipt.elapsed_ms >= 0.0
