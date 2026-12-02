@@ -1,5 +1,7 @@
 # Options Pricing Engine
 
+**How it was built:** Designed and directed by Aleksandrs Drozdovs, built with Claude Code. Tests decide when it is done.
+
 [![tests](https://github.com/aleks-drozy/options-pricing-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/aleks-drozy/options-pricing-engine/actions/workflows/tests.yml)
 
 **▶ Live explorer: [aleks-drozy.github.io/options-pricing-engine](https://aleks-drozy.github.io/options-pricing-engine/)** (sliders for S, K, sigma, T, r, q; live BS/tree/MC prices, payoff + Greeks, and a self-check badge that re-verifies its own numbers on every load).
