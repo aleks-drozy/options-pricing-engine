@@ -1,6 +1,6 @@
 # Options Pricing Engine
 
-**How it was built:** Designed and directed by Aleksandrs Drozdovs, built with Claude Code. Tests decide when it is done.
+**How it was built:** Directed by Aleksandrs Drozdovs. Designed and built with Claude Code. Tests decide when it is done.
 
 [![tests](https://github.com/aleks-drozy/options-pricing-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/aleks-drozy/options-pricing-engine/actions/workflows/tests.yml)
 
